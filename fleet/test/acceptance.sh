@@ -273,7 +273,7 @@ check "a new lane starts from origin, not a stale local branch" \
   test -f "$REPO/.claude/worktrees/acme-fresh/LATEST.txt"
 
 # F-12 nothing instance-specific in the kit
-check "F-12 no instance paths or names in the kit" sh -c "! grep -rniE 'waymaker|stuartleo|/Users/' '$KIT/bin' '$KIT/lib' '$KIT/skills' '$KIT/templates' '$KIT/commands'"
+check "F-12 no instance paths or names in the kit" sh -c "! grep -rniE 'waymaker|stuartleo|/Users/' '$KIT/bin' '$KIT/lib' '$KIT/hooks' '$KIT/skills' '$KIT/templates' '$KIT/commands'"
 
 echo
 echo "passed $PASS · failed $FAIL"

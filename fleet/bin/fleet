@@ -10,7 +10,7 @@ while [ -L "$_self" ]; do
 done
 FLEET_KIT="$(cd "$(dirname "$_self")/.." && pwd)"
 
-for _f in common roster lanes reconcile commands; do
+for _f in common roster lanes reconcile commands meter fly; do
   # shellcheck disable=SC1090
   . "$FLEET_KIT/lib/$_f.sh"
 done
@@ -25,6 +25,9 @@ fleet — run a C² repo with a fleet of PRD-owning agents
   fleet preflight                 check the machine and repo before anything flies
   fleet launch                    tower + checkpoint + one lane per enlisted PRD, up to the ceiling
   fleet radar                     the live board, ending with what's waiting on you
+  fleet spend [--hours n]         what every Claude session on this machine is using, heaviest first
+  fleet fly <prd> [--model m]     lead a PRD in THIS terminal, with a token budget
+  fleet fuel <prd> <tokens>       give a flight more budget (5000000 or 5M)
   fleet enlist <prd.md> --files 'glob,…' [--data …] [--external …] [--priority n] [--model m] [--after prd]
                                   add a PRD to the fleet
   fleet scale <n>                 set how many lanes fly at once
@@ -42,6 +45,7 @@ fleet — run a C² repo with a fleet of PRD-owning agents
   fleet init                      set up .fleet/ in this repo
   fleet candidates                every PRD that could fly, and what each still needs
   fleet reconcile                 one pass of the tower's control loop
+  fleet meter <transcript>        add up one session and its workers
   fleet brief <prd>               print a lane's launch prompt
   fleet beat <prd> <status> [--seen <ver>] [--merged]
                                   a lane's heartbeat into its own state file
@@ -55,7 +59,10 @@ need jq
 case "$cmd" in
   help|-h|--help) usage ;;
   init) cmd_init "$@" ;;
-  preflight|launch|radar|enlist|scale|land|ground|cockpit|tower|hail|wake|blackbox|deck|decide|candidates|reconcile|brief|beat|log)
+  # These read transcripts, not a fleet, so they work in any folder.
+  meter) cmd_meter "$@" ;;
+  spend) cmd_spend "$@" ;;
+  preflight|launch|radar|enlist|scale|land|ground|cockpit|tower|hail|wake|blackbox|deck|decide|candidates|reconcile|brief|beat|log|fly|fuel)
     load_config
     "cmd_$cmd" "$@" ;;
   *) usage >&2; die "unknown command '$cmd'" ;;

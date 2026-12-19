@@ -132,7 +132,7 @@ spawn_one() {
   wt="$(ensure_worktree "$name")"
   respawns="$(roster_get "$name" respawns)"
   roster_set "$name" role="$role" prd="$who" state=starting worktree="$wt" branch="fleet/$name" \
-    model="$model" started="$(now)" respawns="${respawns:-0}" id=null
+    model="$model" started="$(now)" respawns="${respawns:-0}" id=null mode=null pid=null pid_start=null
   if id="$(runner_spawn "$name" "$wt" "$model" "$(brief_for "$who")")"; then
     id="$(printf '%s' "$id" | strip_ansi)"
     roster_set "$name" id="$id"

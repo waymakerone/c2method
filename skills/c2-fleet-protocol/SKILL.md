@@ -186,6 +186,24 @@ fleet beat <prd> landed --seen <version>
 Run `fleet log "landed: <one line>"` and stop working. The tower stops your session. When the pilot
 adds to the PRD and bumps its version, a new you is started at step 1.
 
+## Workers and budget
+
+If `fleet fly` started you, you are the **lead** in the pilot's own terminal, and you may start workers.
+
+- **Use a worker when it saves you from reading, not by default.** Every file you read stays in your
+  context and is read again at every step. A worker's reading ends with the worker.
+- **Give a worker a narrow task:** the goal, the file paths, what is already ruled out, and the shape of
+  the answer you want. A worker that has to find its own way is the expensive kind, and a few long
+  workers usually cost more than all the short ones together.
+- **Split long work** into several short workers that each finish, not one that runs for hours.
+- **Keep your own context small.** At the end of a brief, write the session brief and stop. A fresh
+  session that reads the brief costs less than one that carries the history.
+- **A budget warning goes to the pilot.** Carry on unless they say otherwise, but finish the current item
+  before you open another.
+- **In `stop` mode a refusal is a ruling, not an obstacle.** Do what its message says: finish, commit,
+  push, write the session brief. Never work around it, through Bash or any other way. Only the pilot adds
+  budget, with `fleet fuel`.
+
 ## Inbox messages
 
 | Message | Do |

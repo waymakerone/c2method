@@ -11,7 +11,14 @@ _older_than_min() { # iso minutes
 
 # Failed lanes hold their slot: a lane the pilot has not dealt with should not be quietly
 # overtaken by a lower-priority one, which is how a fleet ends up flying the wrong work.
-_flying() { roster_lanes_in lane "starting,running,landing,failed"; }
+# A closed terminal holds no slot, even before a reconcile lands it: there may be no tower to run one.
+_flying() {
+  local n
+  for n in $(roster_lanes_in lane "starting,running,landing,failed"); do
+    if terminal_lane "$n" && ! terminal_alive "$n"; then continue; fi
+    echo "$n"
+  done
+}
 _live()   { roster_lanes_in lane "starting,running,landing"; }
 
 # A lane's report counts only if it was written after this incarnation started, so a woken
@@ -32,7 +39,9 @@ reconcile() {
   [ -f "$RT/launched" ] && launched=1
 
   # 1. Match the roster to reality: anything we think is up but isn't live.
+  sync_terminals
   for name in $(roster_names); do
+    terminal_lane "$name" && continue
     rstate="$(roster_get "$name" state)"; id="$(roster_get "$name" id)"
     case "$rstate" in starting|running|landing) ;; *) continue ;; esac
     if ! live_status "$live" "$id" >/dev/null; then
@@ -43,6 +52,7 @@ reconcile() {
 
   # 2. Lanes report progress through their state files.
   for name in $(roster_lanes_in lane "starting,running,landing"); do
+    terminal_lane "$name" && continue      # the pilot is at that keyboard
     prd="$(roster_get "$name" prd)"; rstate="$(roster_get "$name" state)"; id="$(roster_get "$name" id)"
     lstatus=""; _fresh "$name" "$prd" && lstatus="$(state_get "$prd" lane_status)"
     status="$(live_status "$live" "$id" || true)"
@@ -126,6 +136,7 @@ reconcile() {
 
     # 5. Lanes that are flying but no longer enlisted land.
     for name in $(roster_lanes_in lane "starting,running"); do
+      terminal_lane "$name" && continue
       prd="$(roster_get "$name" prd)"
       case " $(lanes_active | tr '\n' ' ') " in *" $prd "*) continue ;; esac
       inbox_post "$name" tower "LAND: your PRD was removed from the fleet. Checkpoint and land."

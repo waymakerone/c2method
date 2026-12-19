@@ -5,6 +5,27 @@ this file says where C² is *now*, built on its history rather than restarting f
 
 ---
 
+## v1.6.0 — see what it costs, and lead from your own terminal (2026-12-19)
+
+Fleet kit `0.3.0`.
+
+Measured on one busy machine, 20 to 30 open sessions are not what uses up a plan. A few heavy leads and
+a few very long workers are: the biggest tenth of workers made half of all worker spend.
+
+**`fleet spend`** lists every Claude Code session on the machine, heaviest first, with its workers, its
+largest worker and its context size. It needs no fleet and no repo. Tokens are weighted by each model's list
+price, from `fleet/prices.json`.
+
+**`fleet fly <prd>`** runs a lane's lead in the terminal you are in, with a token budget for the flight and
+one for any single worker. `fleet fuel <prd> <tokens>` adds more.
+
+**Budgets warn by default.** `BUDGET_MODE="stop"` is for a lead you leave alone. It refuses new workers and
+then edits, and it never refuses Bash, so work can always be committed. It is a brake for a cooperative
+agent, not a security boundary.
+
+**The radar** shows spend, workers and context for a `fly` lane, and lists a passed budget under *waiting on
+pilot* (kind `budget`). Schema 1 only gained fields. `fleet launch` is unchanged.
+
 ## v1.5.2 — radar for cockpits, and Grok lanes start on a Mac (2026-12-19)
 
 Fleet kit `0.2.5`.

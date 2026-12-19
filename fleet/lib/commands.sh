@@ -211,7 +211,7 @@ cmd_launch() {
 cmd_radar() {
   local json=false; [ "${1:-}" = "--json" ] && json=true
   local live flying prd name rstate id lstatus ver seen sf done total pr hb model is_live
-  local lanes='[]' waiting='[]' queued esc tower checkpoint kit
+  local flight lanes='[]' waiting='[]' queued esc tower checkpoint kit
   live="$(runner_list)" || { warn "cannot list live sessions — liveness below is unknown"; live='[]'; }
   flying="$(_flying | wc -l | tr -d ' ')"
   for prd in $(lanes_active); do
@@ -225,15 +225,21 @@ cmd_radar() {
     hb="$(state_get "$prd" heartbeat)"
     model="$(roster_get "$name" model)"; model="${model:-$(lane_model "$prd")}"
     is_live=false; [ -n "$id" ] && live_status "$live" "$id" >/dev/null && is_live=true
+    terminal_lane "$name" && terminal_alive "$name" && is_live=true
+    flight="$(_flight_json "$prd")"
     lanes="$(jq -c --arg name "$name" --arg prd "$prd" --arg rstate "$rstate" --arg id "$id" --arg lstatus "$lstatus" \
       --arg ver "$ver" --arg seen "$seen" --arg done "$done" --arg total "$total" --arg pr "$pr" --arg hb "$hb" \
-      --arg model "$model" --argjson live "$is_live" --arg wt "$(roster_get "$name" worktree)" \
+      --arg model "$model" --argjson live "$is_live" --argjson flight "$flight" --arg mode "$(roster_get "$name" mode)" --arg wt "$(roster_get "$name" worktree)" \
       '. + [{name: $name, prd: $prd, roster_state: (if $rstate == "" then null else $rstate end), live: $live,
              runner_id: (if $id == "" then null else $id end), lane_status: (if $lstatus == "" then null else $lstatus end),
              prd_version: (if $ver == "" then null else $ver end), prd_version_seen: (if $seen == "" then null else $seen end),
              items_done: ($done | tonumber? // null), items_total: ($total | tonumber? // null),
              pr: ($pr | tonumber? // null), heartbeat: (if $hb == "" then null else $hb end), model: $model,
-             worktree: (if $wt == "" then null else $wt end)}]' <<<"$lanes")"
+             worktree: (if $wt == "" then null else $wt end),
+             mode: (if $mode == "" then "background" else $mode end)} + $flight]' <<<"$lanes")"
+    waiting="$(jq -c --arg l "$name" --arg prd "$prd" --argjson f "$flight" --arg s "$(_human "$(jq -r '.spend // 0' <<<"$flight")")" --arg b "$(_human "$(jq -r '.budget // 0' <<<"$flight")")" \
+      'if ($f.budget // 0) > 0 and $f.spend >= $f.budget then . + [{kind: "budget", lane: $l, ref: $prd,
+         what: ("has used \($s) of its \($b) token budget" + (if $f.budget_mode == "stop" then ", and is paused. Add more with: fleet fuel " + $prd + " <tokens>" else "" end))}] else . end' <<<"$waiting")"
     if [ -f "$sf" ]; then
       waiting="$(jq -c --arg l "$name" --slurpfile st "$sf" \
         '. + [$st[0].blockers // [] | .[] | {kind: "blocked", lane: $l, what: (.what // (. | tostring)), ref: null}]' <<<"$waiting")"
@@ -263,14 +269,17 @@ cmd_radar() {
 
   printf 'FLEET %s · %s/%s lanes flying · tower %s · checkpoint %s%s\n' "$INSTANCE_NAME" "$flying" "$LANE_CEILING" \
     "$(_role_mark tower "$live")" "$(_role_mark checkpoint "$live")" "$([ -f "$RT/launched" ] || echo ' · GROUNDED')"
-  printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-10s\n' LANE STATE SAYS PRD-VER "ITEMS d/all" PR BEAT MODEL
+  printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-12s %-8s %-6s %-10s\n' LANE STATE SAYS PRD-VER "ITEMS d/all" PR BEAT SPEND WORKERS CTX MODEL
   local line
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    eval "$(jq -r '@sh "name=\(.name) rstate=\(.roster_state // "") id=\(.runner_id // "") live_=\(.live) lstatus=\(.lane_status // "") ver=\(.prd_version // "") seen=\(.prd_version_seen // "") done=\(.items_done // "") total=\(.items_total // "") pr=\(.pr // "") hb=\(.heartbeat // "") model=\(.model)"' <<<"$line")"
+    eval "$(jq -r '@sh "name=\(.name) rstate=\(.roster_state // "") id=\(.runner_id // "") live_=\(.live) lstatus=\(.lane_status // "") ver=\(.prd_version // "") seen=\(.prd_version_seen // "") done=\(.items_done // "") total=\(.items_total // "") pr=\(.pr // "") hb=\(.heartbeat // "") model=\(.model) mode=\(.mode) spend=\(.spend // "") budget=\(.budget // "") ws=\(.workers_started // "") wm=\(.workers_max // "") ctx=\(.context // "")"' <<<"$line")"
     [ -n "$rstate" ] && [ -n "$id" ] && [ "$live_" != true ] && rstate="$rstate?"
-    printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-10s\n' "$name" "${rstate:-new}" "${lstatus:--}" \
-      "${ver:-?}${seen:+/$seen}" "$([ -n "$total" ] && echo "$done/$total" || echo -)" "$([ -n "$pr" ] && echo "#$pr" || echo -)" "$(ago "$hb")" "$model"
+    [ "$mode" = terminal ] && { rstate=terminal; [ "$live_" = true ] || rstate=closed; }
+    printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-12s %-8s %-6s %-10s\n' "$name" "${rstate:-new}" "${lstatus:--}" \
+      "${ver:-?}${seen:+/$seen}" "$([ -n "$total" ] && echo "$done/$total" || echo -)" "$([ -n "$pr" ] && echo "#$pr" || echo -)" "$(ago "$hb")" \
+      "$([ -n "$spend" ] && echo "$(_human "$spend")/$([ "$budget" = 0 ] && echo ∞ || _human "$budget")" || echo -)" \
+      "$([ -n "$ws" ] && echo "$ws/$wm" || echo -)" "$([ -n "$ctx" ] && _human "$ctx" || echo -)" "$model"
   done < <(jq -c '.[]' <<<"$lanes")
   [ "${MERGE_REQUIRES_PILOT:-false}" = true ] && say "MERGE POLICY: the tower hands you approved PRs — it does not merge"
   local qline; qline="$(jq -r 'map("\(.prd) (\(.reason))") | join(", ")' <<<"$queued")"
@@ -279,6 +288,22 @@ cmd_radar() {
   if [ "$(jq 'length' <<<"$waiting") $(jq 'length' <<<"$esc")" = "0 0" ]; then say "  nothing. Fly on"; return; fi
   jq -r '.[] | if .kind == "blocked" then "  · \(.lane) blocked: \(.what)" else "  · \(.lane) \(.what)" end' <<<"$waiting"
   jq -r '.[] | "  · tower: \(.what)"' <<<"$esc"
+}
+
+# A flight's spend, read fresh from its transcripts. Nulls for a lane that did not start with `fly`.
+_flight_json() { # prd
+  local g f lead; g="$(gate_dir "$1")"
+  if [ ! -f "$g/limits.json" ]; then
+    echo '{"spend":null,"budget":null,"budget_mode":null,"workers_started":null,"workers_max":null,"context":null}'; return; fi
+  for f in "$g"/meter/*.json; do
+    [ -f "$f" ] || continue
+    lead="$(jq -r '.lead // empty' "$f")"; [ -f "$lead" ] && meter_session "$lead" "$f" 5 >/dev/null 2>&1 || true
+  done
+  # Context is the latest session's: the flight's newest meter file.
+  f="$(ls -t "$g"/meter/*.json 2>/dev/null | head -1 || true)"
+  jq -nc --argjson s "$(flight_spend "$g")" --argjson b "$(flight_budget "$g")" --slurpfile l "$g/limits.json" \
+    --argjson w "$(wc -l < "$g/starts" | tr -d ' ')" --argjson c "$([ -n "$f" ] && meter_totals "$f" | jq .context || echo 0)" \
+    '{spend: $s, budget: $b, budget_mode: $l[0].mode, workers_started: $w, workers_max: $l[0].workers_max, context: $c}'
 }
 
 _role_json() { # role live_json → {name, id, live}
@@ -370,6 +395,10 @@ cmd_land() {
 
 _land_one() { # name hold
   local name="$1" id live status wt
+  if terminal_lane "$name" && terminal_alive "$name"; then
+    inbox_post "$name" pilot "LAND: finish your current task, commit, push, write the session brief, then stop."
+    say "  $name is in your terminal. Ask it to finish, then close it"; return 0
+  fi
   id="$(roster_get "$name" id)"; wt="$(roster_get "$name" worktree)"
   live="$(runner_list)" || die "cannot list live sessions — not landing $name blind"
   if ! status="$(live_status "$live" "$id")"; then
@@ -405,6 +434,7 @@ cmd_ground() {
 
 cmd_cockpit() {
   local name id; name="$(lane_name "${1:?usage: fleet cockpit <prd>}")"; id="$(roster_get "$name" id)"
+  terminal_lane "$name" && terminal_alive "$name" && die "$name is already open in its own terminal (pid $(roster_get "$name" pid))"
   [ -n "$id" ] || die "$name is not flying"
   runner_attach "$id"
 }
@@ -426,7 +456,7 @@ cmd_wake() {
   local prd="${1:-}" name
   [ -n "$prd" ] || die "usage: fleet wake <prd>"
   lane_enlisted "$prd" || [ "$prd" = tower ] || [ "$prd" = checkpoint ] || die "no enlisted lane '$prd'"
-  name="$(lane_name "$prd")"
+  name="$(lane_name "$prd")"; sync_terminals
   case "$(roster_get "$name" state)" in starting|running) die "$name is already flying" ;; esac
   roster_set "$name" hold=null state=queued respawns=0
   decide "wake $name (pilot)"

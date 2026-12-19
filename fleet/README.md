@@ -41,6 +41,43 @@ fleet radar                                    # the board
 A PRD needs `prd_id:` and `version:` in its frontmatter and an acceptance section whose items
 name their anchors.
 
+## Lead a PRD in your own terminal
+
+One terminal, one PRD, and the agent in it leads workers of its own:
+
+```bash
+fleet fly purchasing        # the lead runs here, in its own worktree, with a token budget
+fleet spend                 # what EVERY Claude session on this machine is using, heaviest first
+fleet fuel purchasing 5M    # more budget
+```
+
+`fleet spend` needs no fleet and no repo. Run it first: the numbers to set come from your own use.
+
+**Budgets warn. They do not stop anything** unless you set `BUDGET_MODE="stop"` in
+`.fleet/fleet.config`, which is meant for a lead you leave alone. Each warning appears once, in that
+terminal, and a passed budget is listed under *waiting on pilot*.
+
+| Limit | `warn` (default) | `stop` |
+|---|---|---|
+| `WORKER_TOKEN_BUDGET`, for one worker | says so | the worker may only commit and report |
+| `LANE_TOKEN_BUDGET`, for the flight: 80% | says so | no new workers |
+| `LANE_TOKEN_BUDGET`: 100% | says so | also no edits outside `docs/02-working/` |
+| `WORKERS_PER_BRIEF` | says so | no new workers |
+| `CONTEXT_WARN_AT`, for the lead | says so | says so |
+
+`stop` also sets two limits of Claude Code's own: `WORKERS_AT_ONCE`, and no workers of workers.
+
+Tokens are weighted by list price, so a cheap model and a dear one add up fairly. One weighted token costs
+the same as one Sonnet 5.5 input token, so a million is about $2. It is an estimate, not a bill. The prices
+are in [`prices.json`](prices.json) with the date they were read: when they change, change that file. The figures come from Claude Code's own transcripts, and
+only counts are read, never what was said.
+
+**`stop` is a brake for a cooperative agent, not a security boundary.** Bash is never refused, so work
+can always be committed, and Bash can write files. If the meter cannot read the transcripts it says so.
+
+`fleet fly` needs Claude Code, whichever runner the rest of your fleet uses. Closing the terminal lands
+the lane, and the tower never respawns it.
+
 ## Commands
 
 | Command | What it does |
@@ -49,7 +86,11 @@ name their anchors.
 | `fleet preflight` | Checks the machine and repo. Changes nothing |
 | `fleet launch` | Tower + checkpoint + one lane per enlisted PRD, staggered, up to the ceiling |
 | `fleet radar` | Every lane's state, what it says, PRD version, items, PR, heartbeat, then **waiting on pilot** |
-| `fleet radar --json` | The same board as JSON (`schema: 1`), for cockpits and scripts: instance, repo, grounded, flying/ceiling, tower, checkpoint, lanes (roster state, live, lane status, PRD version, items, PR, heartbeat, model, worktree), queued, and `waiting_on_pilot` (`blocked` · `failed` · `plan_adds_scope` · `tower_escalation`). Fields are only ever added under schema 1. Read this rather than the fleet's files or the text board. |
+| `fleet radar --json` | The same board as JSON (`schema: 1`), for cockpits and scripts: instance, repo, grounded, flying/ceiling, tower, checkpoint, lanes (roster state, live, lane status, PRD version, items, PR, heartbeat, model, worktree, mode, and for a `fly` lane spend, budget, workers and context), queued, and `waiting_on_pilot` (`blocked` · `failed` · `budget` · `plan_adds_scope` · `tower_escalation`). Fields are only ever added under schema 1. Read this rather than the fleet's files or the text board. |
+| `fleet spend [--hours n] [--json]` | Every Claude session on this machine, heaviest first: tokens, share, workers, largest worker, context |
+| `fleet fly <prd> [--model m]` | Lead a PRD in this terminal, with a budget |
+| `fleet fuel <prd> <tokens>` | Add budget to a flight |
+| `fleet meter <transcript> [--json]` | Add up one session and its workers |
 | `fleet enlist <prd.md> --files …` | Adds a PRD. Refused if the PRD is invalid or a surface overlaps (use `--after <prd>` to sequence two lanes that share one) |
 | `fleet decide "<ruling>"` | Records a pilot decision agents can verify, instead of trusting a relay |
 | `fleet scale <n>` | Sets how many lanes fly at once. The pilot can raise it any time; it warns if things aren't healthy |
@@ -86,12 +127,14 @@ one plugin with one skills directory:
 
 fleet/
 ├── bin/fleet                  dispatcher
-├── lib/                       common, roster (single writer), lanes, reconcile, commands
+├── prices.json                what each model costs, and when that was read
+├── hooks/gate.sh              the budget hook, used only by a `fleet fly` session
+├── lib/                       common, roster (single writer), lanes, reconcile, commands, meter, fly
 │   ├── runner-claude.sh       Claude Code background sessions (strips CLAUDE* env; see gotchas)
 │   ├── runner-exec.sh         any other agent CLI (Codex, Gemini, Grok, …) via AGENT_CMD
 │   └── runner-fake.sh         no-token runner for the tests
 ├── templates/                 fleet.config.example
-└── test/                      acceptance.sh (fake runner) · runner-exec.sh · fleet-agent.sh
+└── test/                      acceptance · runner-exec · fleet-agent · meter · gate · fly
 ```
 
 ## Subscription seats
@@ -154,4 +197,7 @@ be pointed at; only the Claude runner loads them as installed skills.
 fleet/test/acceptance.sh        # 66 checks on a fake runner, no tokens
 fleet/test/runner-exec.sh       # the exec runner against a stand-in agent
 fleet/test/fleet-agent.sh       # the subscription-seat dispatcher against a stub grok
+fleet/test/meter.sh             # token counts against transcripts with a known total
+fleet/test/gate.sh              # every limit, in warn and in stop
+fleet/test/fly.sh               # fleet fly with a stand-in claude
 ```

@@ -28,6 +28,18 @@ IDLE_BACKOFF_TICKS=3          # after this many no-change ticks, the tower and c
                               # stretch their interval (15m → 30m → hourly). A fleet that is
                               # only waiting on the pilot should cost almost nothing.
 
+# Budgets for `fleet fly`: a lead in your own terminal, with workers of its own. Tokens are
+# weighted by price (see prices.json): 1 million costs about $2 at list price, on any model.
+# 0 turns a limit off. Tune them from `fleet spend`, which shows what your sessions really use.
+BUDGET_MODE="warn"            # warn: tell you once, refuse nothing. stop: for a lead left alone
+LANE_TOKEN_BUDGET=15000000    # one flight, its workers included
+WORKER_TOKEN_BUDGET=5000000   # any one worker. A few runaway workers usually cost the most
+WORKERS_PER_BRIEF=20          # workers started in one flight. A backstop, not the main control
+WORKERS_AT_ONCE=6             # workers running together. Applies in stop mode only
+WORKER_MODEL="sonnet"         # the workers' model. blank = whatever Claude Code would choose
+MODEL_LEAD=""                 # the lead's model. blank = your own default
+CONTEXT_WARN_AT=200000        # say so when the lead carries this much. Nothing is compacted early
+
 NEVER_TOUCH=""                # space-separated paths no lane may write, whatever its surfaces
                               # say — the repo's dangerous edges. Carried into every brief.
                               # e.g. NEVER_TOUCH="supabase/functions/** **/migrations/** .github/**"
