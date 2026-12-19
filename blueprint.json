@@ -21,7 +21,7 @@
   ],
   "is_featured": true,
   "difficulty": "beginner",
-  "estimated_time": "Half a day to set up",
+  "estimated_time": "2–3 hours to a first running state",
   "commander_tools": [],
   "app_type": "ex",
   "what_you_build": "An AI build practice: a contextbase that lives in git, a .md Router your agent reads first, the session-brief discipline that makes your AI agent smarter every session, and the Flight Planning ceremony that gates the work at both ends.",

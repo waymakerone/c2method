@@ -205,40 +205,86 @@ cmd_launch() {
   FLEET_ACTOR=pilot reconcile
 }
 
+# The board. One pass collects everything; the text board and `--json` (schema 1) both print from
+# it, so the two can never disagree. `--json` is the contract for cockpits (Commander Desktop):
+# fields are only ever added under schema 1.
 cmd_radar() {
-  local live name prd rstate id lstatus ver seen items pr hb model flying n waiting=""
+  local json=false; [ "${1:-}" = "--json" ] && json=true
+  local live flying prd name rstate id lstatus ver seen sf done total pr hb model is_live
+  local lanes='[]' waiting='[]' queued esc tower checkpoint kit
   live="$(runner_list)" || { warn "cannot list live sessions — liveness below is unknown"; live='[]'; }
   flying="$(_flying | wc -l | tr -d ' ')"
-  printf 'FLEET %s · %s/%s lanes flying · tower %s · checkpoint %s%s\n' "$INSTANCE_NAME" "$flying" "$LANE_CEILING" \
-    "$(_role_mark tower "$live")" "$(_role_mark checkpoint "$live")" "$([ -f "$RT/launched" ] || echo ' · GROUNDED')"
-  printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-10s\n' LANE STATE SAYS PRD-VER "ITEMS d/all" PR BEAT MODEL
   for prd in $(lanes_active); do
     name="$(lane_name "$prd")"; rstate="$(roster_get "$name" state)"; id="$(roster_get "$name" id)"
     lstatus="$(state_get "$prd" lane_status)"
     ver="$(fm_get "$(lane_prd_path "$prd")" version)"; seen="$(state_get "$prd" prd_version_seen)"
-    items="$(jq -r '"\(.items | map(select(.status == "done")) | length)/\(.items | length)"' "$(state_file "$prd")" 2>/dev/null || echo -)"
-    pr="$(jq -r '[.items[] | select(.status == "in_review") | .pr // empty] | first // "-" | tostring' "$(state_file "$prd")" 2>/dev/null || echo -)"
-    [ "$pr" = "-" ] || pr="#$pr"
-    hb="$(ago "$(state_get "$prd" heartbeat)")"
+    sf="$(state_file "$prd")"
+    done="$(jq -r '.items | map(select(.status == "done")) | length' "$sf" 2>/dev/null || true)"
+    total="$(jq -r '.items | length' "$sf" 2>/dev/null || true)"
+    pr="$(jq -r '[.items[] | select(.status == "in_review") | .pr // empty] | first // empty | tostring' "$sf" 2>/dev/null || true)"
+    hb="$(state_get "$prd" heartbeat)"
     model="$(roster_get "$name" model)"; model="${model:-$(lane_model "$prd")}"
-    [ -n "$rstate" ] && [ -n "$id" ] && ! live_status "$live" "$id" >/dev/null && rstate="$rstate?"
-    printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-10s\n' "$name" "${rstate:-new}" "${lstatus:--}" \
-      "${ver:-?}${seen:+/$seen}" "$items" "$pr" "$hb" "$model"
-    n="$(jq -r '.blockers // [] | length' "$(state_file "$prd")" 2>/dev/null || echo 0)"
-    [ "${n:-0}" -gt 0 ] && waiting="$waiting$(jq -r --arg l "$name" '.blockers[] | "  · \($l) blocked: \(.what // .)"' "$(state_file "$prd")")
-"
-    [ "$(printf '%s' "${rstate%\?}")" = failed ] && waiting="$waiting  · $name failed $MAX_RESPAWNS times. Look in 'fleet blackbox $prd', then 'fleet wake $prd'
-"
-    jq -e '.plan.adds_scope == true and .plan.status == "filed"' "$(state_file "$prd")" >/dev/null 2>&1 \
-      && waiting="$waiting  · $name filed a plan that adds scope: $(jq -r '.plan.path // "see state"' "$(state_file "$prd")")
-"
+    is_live=false; [ -n "$id" ] && live_status "$live" "$id" >/dev/null && is_live=true
+    lanes="$(jq -c --arg name "$name" --arg prd "$prd" --arg rstate "$rstate" --arg id "$id" --arg lstatus "$lstatus" \
+      --arg ver "$ver" --arg seen "$seen" --arg done "$done" --arg total "$total" --arg pr "$pr" --arg hb "$hb" \
+      --arg model "$model" --argjson live "$is_live" --arg wt "$(roster_get "$name" worktree)" \
+      '. + [{name: $name, prd: $prd, roster_state: (if $rstate == "" then null else $rstate end), live: $live,
+             runner_id: (if $id == "" then null else $id end), lane_status: (if $lstatus == "" then null else $lstatus end),
+             prd_version: (if $ver == "" then null else $ver end), prd_version_seen: (if $seen == "" then null else $seen end),
+             items_done: ($done | tonumber? // null), items_total: ($total | tonumber? // null),
+             pr: ($pr | tonumber? // null), heartbeat: (if $hb == "" then null else $hb end), model: $model,
+             worktree: (if $wt == "" then null else $wt end)}]' <<<"$lanes")"
+    if [ -f "$sf" ]; then
+      waiting="$(jq -c --arg l "$name" --slurpfile st "$sf" \
+        '. + [$st[0].blockers // [] | .[] | {kind: "blocked", lane: $l, what: (.what // (. | tostring)), ref: null}]' <<<"$waiting")"
+      if jq -e '.plan.adds_scope == true and .plan.status == "filed"' "$sf" >/dev/null 2>&1; then
+        waiting="$(jq -c --arg l "$name" --arg p "$(jq -r '.plan.path // "see state"' "$sf")" \
+          '. + [{kind: "plan_adds_scope", lane: $l, what: ("filed a plan that adds scope: " + $p), ref: $p}]' <<<"$waiting")"
+      fi
+    fi
+    [ "$rstate" = failed ] && waiting="$(jq -c --arg l "$name" --arg prd "$prd" --arg n "$MAX_RESPAWNS" \
+      '. + [{kind: "failed", lane: $l, what: ("failed " + $n + " times. Look in '\''fleet blackbox " + $prd + "'\'', then '\''fleet wake " + $prd + "'\''"), ref: $prd}]' <<<"$waiting")"
   done
+  queued="$(jq -c '.' "$RT/queue.json" 2>/dev/null || echo '[]')"
+  esc="$(jq -c '[.escalations // [] | .[] | select(.open != false) | {kind: "tower_escalation", lane: null, what: (.what // (. | tostring)), ref: (.id // null)}]' "$RT/tower.json" 2>/dev/null || echo '[]')"
+
+  if $json; then
+    kit="$(jq -r '.version // empty' "$FLEET_KIT/../.claude-plugin/plugin.json" 2>/dev/null || true)"
+    tower="$(_role_json tower "$live")"; checkpoint="$(_role_json checkpoint "$live")"
+    jq -n --arg kit "$kit" --arg inst "$INSTANCE_NAME" --arg repo "$REPO_PATH" --argjson grounded "$([ -f "$RT/launched" ] && echo false || echo true)" \
+      --argjson flying "$flying" --argjson ceiling "${LANE_CEILING:-0}" --argjson mrp "$([ "${MERGE_REQUIRES_PILOT:-false}" = true ] && echo true || echo false)" \
+      --argjson tower "$tower" --argjson checkpoint "$checkpoint" --argjson lanes "$lanes" --argjson queued "$queued" \
+      --argjson waiting "$waiting" --argjson esc "$esc" \
+      '{schema: 1, kit: (if $kit == "" then null else $kit end), instance: $inst, repo_path: $repo, grounded: $grounded,
+        flying: $flying, ceiling: $ceiling, merge_requires_pilot: $mrp, tower: $tower, checkpoint: $checkpoint,
+        lanes: $lanes, queued: $queued, waiting_on_pilot: ($waiting + $esc)}'
+    return
+  fi
+
+  printf 'FLEET %s · %s/%s lanes flying · tower %s · checkpoint %s%s\n' "$INSTANCE_NAME" "$flying" "$LANE_CEILING" \
+    "$(_role_mark tower "$live")" "$(_role_mark checkpoint "$live")" "$([ -f "$RT/launched" ] || echo ' · GROUNDED')"
+  printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-10s\n' LANE STATE SAYS PRD-VER "ITEMS d/all" PR BEAT MODEL
+  local line
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    eval "$(jq -r '@sh "name=\(.name) rstate=\(.roster_state // "") id=\(.runner_id // "") live_=\(.live) lstatus=\(.lane_status // "") ver=\(.prd_version // "") seen=\(.prd_version_seen // "") done=\(.items_done // "") total=\(.items_total // "") pr=\(.pr // "") hb=\(.heartbeat // "") model=\(.model)"' <<<"$line")"
+    [ -n "$rstate" ] && [ -n "$id" ] && [ "$live_" != true ] && rstate="$rstate?"
+    printf '%-26s %-9s %-8s %-9s %-11s %-7s %-7s %-10s\n' "$name" "${rstate:-new}" "${lstatus:--}" \
+      "${ver:-?}${seen:+/$seen}" "$([ -n "$total" ] && echo "$done/$total" || echo -)" "$([ -n "$pr" ] && echo "#$pr" || echo -)" "$(ago "$hb")" "$model"
+  done < <(jq -c '.[]' <<<"$lanes")
   [ "${MERGE_REQUIRES_PILOT:-false}" = true ] && say "MERGE POLICY: the tower hands you approved PRs — it does not merge"
-  n="$(jq -r 'map("\(.prd) (\(.reason))") | join(", ")' "$RT/queue.json")"
-  [ -n "$n" ] && say "QUEUED: $n"
-  waiting="$waiting$(jq -r '.escalations // [] | .[] | select(.open != false) | "  · tower: \(.what // .)"' "$RT/tower.json" 2>/dev/null || true)"
+  local qline; qline="$(jq -r 'map("\(.prd) (\(.reason))") | join(", ")' <<<"$queued")"
+  [ -n "$qline" ] && say "QUEUED: $qline"
   say "WAITING ON PILOT:"
-  if [ -n "$(printf '%s' "$waiting" | tr -d '[:space:]')" ]; then printf '%s\n' "$waiting" | sed '/^$/d'; else say "  nothing. Fly on"; fi
+  if [ "$(jq 'length' <<<"$waiting") $(jq 'length' <<<"$esc")" = "0 0" ]; then say "  nothing. Fly on"; return; fi
+  jq -r '.[] | if .kind == "blocked" then "  · \(.lane) blocked: \(.what)" else "  · \(.lane) \(.what)" end' <<<"$waiting"
+  jq -r '.[] | "  · tower: \(.what)"' <<<"$esc"
+}
+
+_role_json() { # role live_json → {name, id, live}
+  local name id l=false; name="$(lane_name "$1")"; id="$(roster_get "$name" id)"
+  live_status "$2" "$id" >/dev/null && l=true
+  jq -n --arg n "$name" --arg i "$id" --argjson l "$l" '{name: $n, id: (if $i == "" then null else $i end), live: $l}'
 }
 
 _role_mark() {

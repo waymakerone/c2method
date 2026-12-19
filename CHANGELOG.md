@@ -5,6 +5,21 @@ this file says where C² is *now*, built on its history rather than restarting f
 
 ---
 
+## v1.5.2 — radar for cockpits, and Grok lanes start on a Mac (2026-12-19)
+
+Fleet kit `0.2.5`.
+
+**`fleet radar --json`** prints the board as JSON (`schema: 1`), so a cockpit or a script reads one
+contract instead of the fleet's files. The text board and the JSON come from the same pass, so they
+cannot disagree. It was built as kit 0.2.4, and this is its first public release.
+
+**Grok lane seats start on macOS.** `fleet-agent` stopped with `extra[@]: unbound variable` before it
+reached Grok, because macOS ships bash 3.2 and a lane passes no extra arguments. Checkpoint seats
+were not affected.
+
+**The fleet's tests ship with it**, in `fleet/test/`: the acceptance suite on a fake runner, the exec
+runner, and `fleet-agent`. They use stand-in agents, so they cost no tokens.
+
 ## v1.5.1 — a declared folder counts as covered (2026-11-22)
 
 **Coverage now counts what a document declares.** A document that declares a folder under

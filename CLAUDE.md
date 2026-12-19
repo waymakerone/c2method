@@ -18,7 +18,7 @@ project.
 1. **`methodology.md`** — the full method: the equation, the Pilot Model, the
    Cascade, Flight Planning, the codebase + contextbase model, the agent team,
    topology, anchors, and the six Principles.
-2. **`quick-start.md`** — the half-day setup, step by step.
+2. **`quick-start.md`** — the setup, step by step.
 3. **`flight-planning.md`** — the ceremony at both ends of a build: file a plan
    before takeoff, close it on landing. Ships with an installable skill in
    `skills/flight-plan/`.

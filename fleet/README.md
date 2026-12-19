@@ -49,6 +49,7 @@ name their anchors.
 | `fleet preflight` | Checks the machine and repo. Changes nothing |
 | `fleet launch` | Tower + checkpoint + one lane per enlisted PRD, staggered, up to the ceiling |
 | `fleet radar` | Every lane's state, what it says, PRD version, items, PR, heartbeat, then **waiting on pilot** |
+| `fleet radar --json` | The same board as JSON (`schema: 1`), for cockpits and scripts: instance, repo, grounded, flying/ceiling, tower, checkpoint, lanes (roster state, live, lane status, PRD version, items, PR, heartbeat, model, worktree), queued, and `waiting_on_pilot` (`blocked` · `failed` · `plan_adds_scope` · `tower_escalation`). Fields are only ever added under schema 1. Read this rather than the fleet's files or the text board. |
 | `fleet enlist <prd.md> --files …` | Adds a PRD. Refused if the PRD is invalid or a surface overlaps (use `--after <prd>` to sequence two lanes that share one) |
 | `fleet decide "<ruling>"` | Records a pilot decision agents can verify, instead of trusting a relay |
 | `fleet scale <n>` | Sets how many lanes fly at once. The pilot can raise it any time; it warns if things aren't healthy |
@@ -90,7 +91,7 @@ fleet/
 │   ├── runner-exec.sh         any other agent CLI (Codex, Gemini, Grok, …) via AGENT_CMD
 │   └── runner-fake.sh         no-token runner for the tests
 ├── templates/                 fleet.config.example
-└── test/                      acceptance.sh (fake runner) · runner-exec.sh
+└── test/                      acceptance.sh (fake runner) · runner-exec.sh · fleet-agent.sh
 ```
 
 ## Subscription seats
@@ -150,6 +151,7 @@ be pointed at; only the Claude runner loads them as installed skills.
 ## Test
 
 ```bash
-fleet/test/acceptance.sh        # 48 checks on a fake runner, no tokens
+fleet/test/acceptance.sh        # 66 checks on a fake runner, no tokens
 fleet/test/runner-exec.sh       # the exec runner against a stand-in agent
+fleet/test/fleet-agent.sh       # the subscription-seat dispatcher against a stub grok
 ```

@@ -63,7 +63,7 @@ case "$model" in
     exec grok --prompt-file "$prompt" --model "$id" --output-format plain \
       --max-turns "$turns" --no-subagents --disallowed-tools "Agent" \
       --disable-web-search --permission-mode bypassPermissions \
-      --no-auto-update --cwd "$PWD" "${extra[@]}"
+      --no-auto-update --cwd "$PWD" ${extra[@]+"${extra[@]}"}
     ;;
   ollama/*)
     acquire_lock ollama

@@ -1,7 +1,7 @@
 
 # C² Quick Start — Setting Up a New Project
 
-C² (C-Squared) can be set up on a new or existing project in half a day. This guide walks you through the steps in sequence. Don't skip the foundation — it's what makes everything else work.
+C² (C-Squared) can be set up on a new or existing project. This guide walks you through the steps in sequence. Don't skip the foundation — it's what makes everything else work.
 
 **Time to minimal running state:** 2–3 hours  
 **Time to full implementation:** 1–2 weeks of active sessions
