@@ -5,6 +5,15 @@ this file says where C² is *now*, built on its history rather than restarting f
 
 ---
 
+## v1.6.1 — candidates leaves out finished work (2026-12-20)
+
+Fleet kit `0.3.1`.
+
+**`fleet candidates` listed finished work as ready to fly.** It read a document's id, version and anchors,
+and never its `status:`. Work marked done, in review, superseded, paused or blocked is now left out and counted,
+and each PRD it does list shows its status. It trusts the status in the file, so a finished PRD still marked
+`backlog` is still listed.
+
 ## v1.6.0 — see what it costs, and lead from your own terminal (2026-12-19)
 
 Fleet kit `0.3.0`.

@@ -272,6 +272,19 @@ fleet wake fresh >/dev/null 2>&1
 check "a new lane starts from origin, not a stale local branch" \
   test -f "$REPO/.claude/worktrees/acme-fresh/LATEST.txt"
 
+# candidates: finished work is not ready to fly, whatever its anchors say
+for s in backlog:todo :plain done:shipped Review:built '"superseded"':old; do
+  prd "cand-${s#*:}" 1.0
+  echo "Anchor: test passes." >> "$REPO/docs/prds/cand-${s#*:}.md"
+  awk -v s="status: ${s%%:*}" '{print} NR == 1 && s != "status: " {print s}' "$REPO/docs/prds/cand-${s#*:}.md" > "$WORK/c" && mv "$WORK/c" "$REPO/docs/prds/cand-${s#*:}.md"
+done
+git -C "$REPO" add docs/prds
+out="$(fleet candidates)"
+check "candidates lists open work with its status" grep -q '✓ cand-todo (backlog)' <<<"$out"
+check "candidates lists a PRD that has no status" grep -q '✓ cand-plain (no status)' <<<"$out"
+check "candidates leaves out done, review and superseded work" sh -c '! grep -qE "cand-(shipped|built|old)"' <<<"$out"
+check "candidates says how many it left out" grep -q '^3 finished or on hold' <<<"$out"
+
 # F-12 nothing instance-specific in the kit
 check "F-12 no instance paths or names in the kit" sh -c "! grep -rniE 'waymaker|stuartleo|/Users/' '$KIT/bin' '$KIT/lib' '$KIT/hooks' '$KIT/skills' '$KIT/templates' '$KIT/commands'"
 

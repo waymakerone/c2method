@@ -58,16 +58,21 @@ EOF
 # Every PRD in the repo that could become a lane, and what each still needs.
 # A PRD is flyable when it has prd_id, version, and acceptance items naming an anchor.
 cmd_candidates() {
-  local f id ver anchor seen="" ready="" close="" cold=0 n
+  local f id ver st anchor seen="" ready="" close="" cold=0 closed=0 n
   for f in $(git -C "$REPO_PATH" ls-files '*.md' | grep -iE 'prd|product-requirement|requirements/' ; git -C "$REPO_PATH" grep -l '^prd_id:' -- '*.md' 2>/dev/null); do
     [ -f "$REPO_PATH/$f" ] || continue
     case "$f" in *archive*|*superseded*|*completed*|*deprecated*|*retired*|*/README.md) continue ;; esac
     case " $seen " in *" $f "*) continue ;; esac
     seen="$seen $f"
+    # Finished or parked work is not a candidate, however good its anchors are.
+    st="$(fm_get "$REPO_PATH/$f" status | tr 'A-Z' 'a-z')"
+    case "$st" in
+      done*|review*|complete*|shipped*|superseded*|retired*|deprecated*|archived*|paused*|blocked*) closed=$((closed + 1)); continue ;;
+    esac
     id="$(fm_get "$REPO_PATH/$f" prd_id)"; ver="$(fm_get "$REPO_PATH/$f" version)"
     anchor=""; grep -qiE '^[[:space:]]*\*?\*?anchor' "$REPO_PATH/$f" && anchor=1
     if [ -n "$id" ] && [ -n "$ver" ] && [ -n "$anchor" ]; then
-      ready="$ready$id	$f
+      ready="$ready$id	$f	${st:-no status}
 "
     elif [ -n "$anchor" ] || grep -qiE '^#+ .*(acceptance|success criteria|requirements)' "$REPO_PATH/$f"; then
       close="$close$(basename "$f" .md)	$f	$([ -n "$id" ] || printf 'prd_id ')$([ -n "$ver" ] || printf 'version ')$([ -n "$anchor" ] && printf '' || printf 'anchors')
@@ -79,9 +84,9 @@ cmd_candidates() {
 
   say "READY TO FLY"
   if [ -n "$ready" ]; then
-    printf '%s' "$ready" | while IFS="$(printf '\t')" read -r id f; do
+    printf '%s' "$ready" | while IFS="$(printf '\t')" read -r id f st; do
       [ -n "$id" ] || continue
-      say "  ✓ $id"
+      say "  ✓ $id ($st)"
       say "      fleet enlist $f --files '<glob>' --priority <n>"
     done
   else
@@ -114,6 +119,7 @@ cmd_candidates() {
   fi
 
   [ "$cold" -gt 0 ] && { say ""; say "$cold other markdown files look PRD-shaped but have no acceptance section at all."; }
+  [ "$closed" -gt 0 ] && { say ""; say "$closed finished or on hold, by their own status (done, review, superseded, paused, blocked …): not listed."; }
   return 0
 }
 

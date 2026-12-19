@@ -82,7 +82,7 @@ the lane, and the tower never respawns it.
 
 | Command | What it does |
 |---|---|
-| `fleet candidates` | Every PRD that could fly, and what each still needs |
+| `fleet candidates` | Every open PRD that could fly, with its status, and what each still needs |
 | `fleet preflight` | Checks the machine and repo. Changes nothing |
 | `fleet launch` | Tower + checkpoint + one lane per enlisted PRD, staggered, up to the ceiling |
 | `fleet radar` | Every lane's state, what it says, PRD version, items, PR, heartbeat, then **waiting on pilot** |
@@ -194,7 +194,7 @@ be pointed at; only the Claude runner loads them as installed skills.
 ## Test
 
 ```bash
-fleet/test/acceptance.sh        # 66 checks on a fake runner, no tokens
+fleet/test/acceptance.sh        # 70 checks on a fake runner, no tokens
 fleet/test/runner-exec.sh       # the exec runner against a stand-in agent
 fleet/test/fleet-agent.sh       # the subscription-seat dispatcher against a stub grok
 fleet/test/meter.sh             # token counts against transcripts with a known total
