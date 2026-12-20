@@ -29,6 +29,7 @@ fleet enlist docs/prds/x.md --files 'src/x/**' --priority 1 >/dev/null
 echo "fly · $WORK"
 check "a PRD that is not enlisted does not fly" sh -c "! (cd '$REPO' && HOME='$WORK/home' PATH='$WORK/bin:$PATH' FLEET_HOME='$WORK/fleet' FLEET_RUNNER=fake FLEET_FAKE_DIR='$WORK/fake' FLEET_FLY_NO_TTY=1 /bin/bash '$KIT/bin/fleet' fly y)"
 check "and it needs a terminal" sh -c "! (cd '$REPO' && HOME='$WORK/home' PATH='$WORK/bin:$PATH' FLEET_HOME='$WORK/fleet' FLEET_RUNNER=fake FLEET_FAKE_DIR='$WORK/fake' OUT='$OUT' /bin/bash '$KIT/bin/fleet' fly x </dev/null)"
+check "and says what to type instead" sh -c "(cd '$REPO' && HOME='$WORK/home' PATH='$WORK/bin:$PATH' FLEET_HOME='$WORK/fleet' FLEET_RUNNER=fake FLEET_FAKE_DIR='$WORK/fake' OUT='$OUT' /bin/bash '$KIT/bin/fleet' fly x </dev/null 2>&1) | grep -q \"cd $REPO && fleet fly x\""
 check "neither started anything" [ ! -e "$OUT/pid" ]
 
 touch "$OUT/hold"; fleet fly x > "$WORK/fly.log" 2>&1 & 

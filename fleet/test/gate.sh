@@ -24,6 +24,8 @@ denied() { jq -e '.hookSpecificOutput.permissionDecision == "deny"' <<<"$1"; }
 silent() { [ -z "$1" ]; }
 told()   { grep -q "$2" <<<"$(jq -r '.systemMessage // empty' <<<"$1")"; }
 allowed() { ! denied "$1"; }
+heard()  { grep -q "$2" <<<"$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$1")"; }
+unheard() { ! heard "$1" .; }
 
 echo "gate · $WORK"
 setup stop 5000 0 3
@@ -34,13 +36,23 @@ setup warn 100 0 3
 check "under every limit it is silent" silent "$(call Edit)"
 setup warn 850 0 3; o="$(call Edit)"
 check "warn: 80% is said" told "$o" "850 of its 1k"
+check "warn: the lead hears it too, not only the pilot" heard "$o" "850 of its 1k"
 check "warn: and only once" silent "$(call Edit)"
+setup warn 850 0 3; jq '.context_warn = 800' "$G/limits.json" > "$G/l" && mv "$G/l" "$G/limits.json"; o="$(call Edit)"
+check "warn: a large context is said to the pilot" told "$o" "is carrying 850 tokens"
+check "warn: and to the lead, who can act on it" heard "$o" "is carrying 850 tokens"
 setup warn 2000 400 1; o="$(call Agent '' w)"
 check "warn: past the budget is said" told "$o" "2k of its 1k"
 check "warn: a worker past its own budget is said" told "$o" "A worker of acme-x has used 400"
 check "warn: a worker over the number set is said" told "$o" "It has started 1, and the number set for one brief is 1"
 check "warn: nothing is refused" allowed "$o"
-check "warn: not even edits past the budget" silent "$(call Edit "$WT/src/a.ts")"
+check "warn: the worker hears about its own budget" heard "$o" "A worker of acme-x has used 400"
+check "warn: and not about the lane's" sh -c '! printf "%s" "$1" | jq -r .hookSpecificOutput.additionalContext | grep -q "2k of its 1k"' _ "$o"
+o="$(call Edit "$WT/src/a.ts")"
+check "warn: not even edits past the budget" allowed "$o"
+check "warn: a limit a worker passed still reaches the lead" heard "$o" "2k of its 1k"
+check "warn: and the pilot is not told twice" sh -c '! printf "%s" "$1" | jq -e .systemMessage' _ "$o"
+check "warn: after that it is silent" silent "$(call Edit "$WT/src/a.ts")"
 check "warnings reach the decisions log" grep -q "budget (warn)" "$WORK/decisions.log"
 setup warn 100 0 3
 check "warn: a missing transcript is said, not ignored" told "$(TP=/nowhere.jsonl call Agent)" "cannot read"

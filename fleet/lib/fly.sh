@@ -48,7 +48,7 @@ cmd_fly() {
     live="$(runner_list)" || die "cannot list live sessions, so $name may already be flying"
     live_status "$live" "$id" >/dev/null && die "$name is already flying in the background. Run 'fleet land $prd' first"
   fi
-  [ -t 0 ] || [ -n "${FLEET_FLY_NO_TTY:-}" ] || die "fleet fly runs the lead in your terminal, so run it from one"
+  [ -t 0 ] || [ -n "${FLEET_FLY_NO_TTY:-}" ] || die "fleet fly starts Claude in your terminal, so it cannot run inside a Claude session. Open a new terminal tab and run: cd $INSTANCE_REPO && fleet fly $prd"
 
   seed_state "$prd"; wt="$(ensure_worktree "$name")"; g="$(gate_dir "$prd")"
   [ -f "$g/limits.json" ] && decide "flight over for $name: spend $(flight_spend "$g") of $(flight_budget "$g")"
@@ -98,7 +98,7 @@ cmd_fuel() {
   case "$n" in ''|0|*[!0-9]*) die "usage: fleet fuel <prd> <tokens>   (5000000 or 5M)" ;; esac
   case "$prd" in ''|*/*|.*) die "usage: fleet fuel <prd> <tokens>" ;; esac
   g="$(gate_dir "$prd")"; [ -f "$g/limits.json" ] || die "$prd has no flight. Start one with 'fleet fly $prd'"
-  printf '%s\n' "$n" >> "$g/fuel"; rm -rf "$g/told/spend-80" "$g/told/spend-100"
+  printf '%s\n' "$n" >> "$g/fuel"; rm -rf "$g/told/spend-80" "$g/told/spend-100" "$g/told/agent-spend-80" "$g/told/agent-spend-100"
   decide "fuel $prd +$n → budget $(flight_budget "$g")"
   say "$(lane_name "$prd"): $(_human "$(flight_spend "$g")") used of $(_human "$(flight_budget "$g")"). If it had paused, tell it to carry on."
 }

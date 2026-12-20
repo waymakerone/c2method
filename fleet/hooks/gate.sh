@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook for a lead started by `fleet fly`. It compares the flight's spend with its limits.
+# A warning goes to the pilot (systemMessage, which the model never sees) and to the agent it is about
+# (additionalContext), once each.
 # BUDGET_MODE=warn (the default) tells the pilot once about each limit passed, and refuses nothing.
 # BUDGET_MODE=stop refuses some tools, so a lead left alone finishes instead of building on.
 # It is a brake for a cooperative agent, not a security boundary: Bash is never refused, because
@@ -18,19 +20,26 @@ eval "$(jq -r '@sh "sid=\(.session_id // "") tool=\(.tool_name // "") agent=\(.a
 eval "$(jq -r '@sh "mode=\(.mode) budget=\(.budget) worker_budget=\(.worker_budget) workers_max=\(.workers_max) context_warn=\(.context_warn) worktree=\(.worktree) RT=\(.runtime)"' "$G/limits.json")"
 budget="$(flight_budget "$G")"
 mkdir -p "$G/told" "$G/meter"
-notes=""
+notes=""; heard=""
 
 # Say it once per flight, whatever runs in parallel: mkdir succeeds for one caller only.
+# The lead hears every limit on its own next call, even when a worker's call was the one that passed it.
+# A worker hears only about its own budget.
 tell() { # key message
+  if [ -z "$agent" ] || [ "$1" = "worker-$agent" ]; then
+    mkdir "$G/told/agent-$1" 2>/dev/null && heard="${heard:+$heard }$2"
+  fi
   mkdir "$G/told/$1" 2>/dev/null || return 0
   notes="${notes:+$notes }$2"
   FLEET_ACTOR="$FLEET_LANE" decide "budget ($mode): $2"
 }
 finish() { # [reason to refuse]
-  if [ -n "${1:-}" ]; then
-    jq -nc --arg r "$1" --arg n "$notes" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}
-      + (if $n == "" then {} else {systemMessage: ("⚠️ " + $n)} end)'
-  elif [ -n "$notes" ]; then jq -nc --arg n "⚠️ $notes" '{systemMessage: $n}'; fi
+  [ -n "${1:-}$notes$heard" ] || exit 0
+  jq -nc --arg r "${1:-}" --arg n "$notes" --arg h "$heard" '
+    (if $n == "" then {} else {systemMessage: ("⚠️ " + $n)} end)
+    + (if $r + $h == "" then {} else {hookSpecificOutput: ({hookEventName: "PreToolUse"}
+        + (if $r == "" then {} else {permissionDecision: "deny", permissionDecisionReason: $r} end)
+        + (if $h == "" then {} else {additionalContext: ("From the fleet budget meter: " + $h)} end))} end)'
   exit 0
 }
 stopping() { [ "$mode" = stop ]; }

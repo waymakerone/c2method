@@ -5,6 +5,18 @@ this file says where C² is *now*, built on its history rather than restarting f
 
 ---
 
+## v1.6.2 — the agent hears the warning too (2026-12-20)
+
+Fleet kit `0.3.2`. Both fixes come from the first real flight.
+
+**Budget and context warnings now reach the agent, not only the pilot.** Until now a warning showed in the
+terminal and the lead never saw it, so a lead with a large context carried on. Each warning now goes to both, once.
+The lead also hears about a limit that one of its workers passed. A worker hears only about its own budget.
+`warn` mode still refuses nothing.
+
+**`fleet fly` says what to type when it can't start.** It starts Claude in your terminal, so it can't run from inside
+a Claude session. It now gives the command to run in a new terminal tab.
+
 ## v1.6.1 — candidates leaves out finished work (2026-12-20)
 
 Fleet kit `0.3.1`.
